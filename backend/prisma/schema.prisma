@@ -1,0 +1,480 @@
+// Prisma Schema – Apostolic Songs Afaan Oromo
+// Version: 1.0.0
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────
+
+enum UserRole {
+  SUPERADMIN
+  ADMIN
+  MODERATOR
+  ARTIST
+  USER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  PENDING_VERIFICATION
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+  PENDING_REVIEW
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+  UNLISTED
+}
+
+enum Language {
+  AFAAN_OROMO
+  AMHARIC
+  ENGLISH
+  TIGRINYA
+}
+
+enum SongCategory {
+  WORSHIP
+  PRAISE
+  HYMN
+  GOSPEL
+  PRAYER
+  DEVOTIONAL
+  CHRISTMAS
+  EASTER
+  OTHER
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
+  NEW_SONG
+  NEW_ALBUM
+  SYSTEM
+}
+
+enum Platform {
+  FACEBOOK
+  INSTAGRAM
+  YOUTUBE
+  TWITTER
+  TELEGRAM
+  TIKTOK
+  WEBSITE
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  UPLOAD
+  DOWNLOAD
+  STREAM
+  BAN
+  UNBAN
+  RESET_PASSWORD
+  CHANGE_ROLE
+}
+
+enum ReportType {
+  DAILY_STATS
+  WEEKLY_STATS
+  MONTHLY_STATS
+  USER_ACTIVITY
+  SONG_ANALYTICS
+  ARTIST_ANALYTICS
+}
+
+// ─────────────────────────────────────────────
+// User & Auth
+// ─────────────────────────────────────────────
+
+model User {
+  id              String     @id @default(uuid())
+  fullName        String
+  email           String     @unique
+  phone           String?    @unique
+  passwordHash    String
+  role            UserRole   @default(USER)
+  status          UserStatus @default(PENDING_VERIFICATION)
+  deviceId        String?
+  profilePhoto    String?
+  language        Language   @default(AFAAN_OROMO)
+  emailVerified   Boolean    @default(false)
+  emailVerifyToken String?
+  passwordResetToken   String?
+  passwordResetExpires DateTime?
+  refreshTokens   RefreshToken[]
+  playlists       Playlist[]
+  favorites       Favorite[]
+  downloads       Download[]
+  history         History[]
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([email])
+  @@index([role])
+  @@index([status])
+  @@map("users")
+}
+
+model RefreshToken {
+  id          String   @id @default(uuid())
+  token       String   @unique
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId    String?
+  userAgent   String?
+  ipAddress   String?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+// ─────────────────────────────────────────────
+// RBAC
+// ─────────────────────────────────────────────
+
+model Role {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  description String?
+  permissions RolePermission[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  description String?
+  resource    String
+  action      String
+  roles       RolePermission[]
+  createdAt   DateTime     @default(now())
+
+  @@index([resource, action])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(uuid())
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+// ─────────────────────────────────────────────
+// Artists & Groups
+// ─────────────────────────────────────────────
+
+model Artist {
+  id          String        @id @default(uuid())
+  name        String
+  bio         String?
+  image       String?
+  language    Language      @default(AFAAN_OROMO)
+  status      ContentStatus @default(PUBLISHED)
+  songs       Song[]
+  albums      Album[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([name])
+  @@index([language])
+  @@map("artists")
+}
+
+model Group {
+  id          String        @id @default(uuid())
+  name        String
+  image       String?
+  description String?
+  language    Language      @default(AFAAN_OROMO)
+  status      ContentStatus @default(PUBLISHED)
+  songs       Song[]
+  albums      Album[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([name])
+  @@map("groups")
+}
+
+// ─────────────────────────────────────────────
+// Albums & Songs
+// ─────────────────────────────────────────────
+
+model Album {
+  id          String    @id @default(uuid())
+  title       String
+  artistId    String?
+  artist      Artist?   @relation(fields: [artistId], references: [id], onDelete: SetNull)
+  groupId     String?
+  group       Group?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  coverImage  String?
+  year        Int?
+  language    Language  @default(AFAAN_OROMO)
+  description String?
+  status      ContentStatus @default(PUBLISHED)
+  songs       Song[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([artistId])
+  @@index([groupId])
+  @@map("albums")
+}
+
+model Song {
+  id             String        @id @default(uuid())
+  title          String
+  artistId       String?
+  artist         Artist?       @relation(fields: [artistId], references: [id], onDelete: SetNull)
+  groupId        String?
+  group          Group?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  albumId        String?
+  album          Album?        @relation(fields: [albumId], references: [id], onDelete: SetNull)
+  audioUrl       String
+  audioSize      BigInt?
+  audioDuration  Int?
+  audioFormat    String?
+  coverImage     String?
+  duration       Int           @default(0)
+  trackNumber    Int?
+  category       SongCategory  @default(WORSHIP)
+  language       Language      @default(AFAAN_OROMO)
+  year           Int?
+  tags           String[]      @default([])
+  visibility     Visibility    @default(PUBLIC)
+  status         ContentStatus @default(DRAFT)
+  playCount      BigInt        @default(0)
+  downloadCount  BigInt        @default(0)
+  uploadedById   String?
+  lyrics         Lyric[]
+  playlists      PlaylistSong[]
+  favorites      Favorite[]
+  downloads      Download[]
+  history        History[]
+  uploadedAt     DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([title])
+  @@index([artistId])
+  @@index([groupId])
+  @@index([albumId])
+  @@index([category])
+  @@index([language])
+  @@index([status])
+  @@index([visibility])
+  @@map("songs")
+}
+
+model Lyric {
+  id        String   @id @default(uuid())
+  songId    String
+  song      Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+  content   String
+  language  Language @default(AFAAN_OROMO)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([songId, language])
+  @@map("lyrics")
+}
+
+// ─────────────────────────────────────────────
+// Playlists
+// ─────────────────────────────────────────────
+
+model Playlist {
+  id          String         @id @default(uuid())
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  coverImage  String?
+  isPublic    Boolean        @default(false)
+  songs       PlaylistSong[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([userId])
+  @@map("playlists")
+}
+
+model PlaylistSong {
+  id         String   @id @default(uuid())
+  playlistId String
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  songId     String
+  song       Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+  order      Int      @default(0)
+  addedAt    DateTime @default(now())
+
+  @@unique([playlistId, songId])
+  @@index([playlistId])
+  @@map("playlist_songs")
+}
+
+// ─────────────────────────────────────────────
+// User Activity
+// ─────────────────────────────────────────────
+
+model Favorite {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  songId    String
+  song      Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, songId])
+  @@index([userId])
+  @@map("favorites")
+}
+
+model Download {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  songId    String
+  song      Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([songId])
+  @@map("downloads")
+}
+
+model History {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  songId    String
+  song      Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+  position  Int      @default(0)
+  playedAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([songId])
+  @@map("history")
+}
+
+// ─────────────────────────────────────────────
+// Notifications
+// ─────────────────────────────────────────────
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      NotificationType @default(INFO)
+  read      Boolean          @default(false)
+  link      String?
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@index([read])
+  @@map("notifications")
+}
+
+// ─────────────────────────────────────────────
+// Social Media
+// ─────────────────────────────────────────────
+
+model SocialMedia {
+  id        String   @id @default(uuid())
+  platform  Platform
+  url       String
+  handle    String?
+  isActive  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@unique([platform])
+  @@map("social_media")
+}
+
+// ─────────────────────────────────────────────
+// App Settings
+// ─────────────────────────────────────────────
+
+model Setting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  category  String   @default("general")
+  updatedAt DateTime @updatedAt
+
+  @@index([key])
+  @@map("settings")
+}
+
+// ─────────────────────────────────────────────
+// Audit & Reports
+// ─────────────────────────────────────────────
+
+model AuditLog {
+  id        String      @id @default(uuid())
+  userId    String?
+  user      User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    AuditAction
+  target    String?
+  targetId  String?
+  details   Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime    @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Report {
+  id        String     @id @default(uuid())
+  type      ReportType
+  data      Json
+  period    String?
+  createdAt DateTime   @default(now())
+
+  @@index([type])
+  @@index([createdAt])
+  @@map("reports")
+}
