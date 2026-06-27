@@ -25,14 +25,14 @@ export function formatNumber(n: number): string {
 export function getImageUrl(path?: string | null): string | undefined {
   if (!path) return undefined;
   if (path.startsWith('http')) return path;
-  const base = process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') || 'http://localhost:5000';
+  const base = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
   return `${base}/${path.replace(/^\//, '')}`;
 }
 
 export function getAudioUrl(path?: string | null): string {
   if (!path) return '';
   if (path.startsWith('http')) return path;
-  const base = process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') || 'http://localhost:5000';
+  const base = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
   return `${base}/${path.replace(/^\//, '')}`;
 }
 
